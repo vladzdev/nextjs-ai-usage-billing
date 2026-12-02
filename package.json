@@ -9,9 +9,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
+    "check:js": "node --check tests/postgres.integration.mjs",
     "test:pricing": "npm run build && node .build/tests/pricing.smoke.js",
     "test:postgres": "node tests/postgres.integration.mjs",
-    "test": "npm run typecheck && npm run test:pricing",
+    "test": "npm run typecheck && npm run check:js && npm run test:pricing",
     "verify": "npm run test && npm run test:postgres"
   },
   "dependencies": {

@@ -1,16 +1,10 @@
 # Next.js AI Usage Billing — Reference Project
 
-A small TypeScript and PostgreSQL reference project for the billing primitives discussed in the article: integer credit pricing, AI SDK usage normalization, reservations, idempotency, settlement, and reconciliation boundaries.
+TypeScript and PostgreSQL reference implementation for integer credit pricing, AI SDK usage normalization, reservations, idempotency, settlement, and reconciliation boundaries.
 
-This is **not** a complete Next.js application or a hosted billing service. Authentication, provider calls, application-specific repositories, durable response storage, and reconciliation workers remain integration points for the consuming SaaS.
+This is **not** a complete Next.js application or hosted billing service. Authentication, provider calls, durable response storage, and application-specific repositories and reconciliation workers remain integration points for the consuming SaaS.
 
-## Requirements
-
-- Node.js 26.14.0 or newer
-- Docker Engine with Compose
-- PostgreSQL 19 (provided by the local Compose file)
-
-## Project layout
+## Project structure
 
 ```text
 src/
@@ -31,39 +25,39 @@ package-lock.json
 tsconfig.json
 ```
 
-## Run the checks
+## Requirements
 
-Start the disposable PostgreSQL instance:
+- Node.js 26.14.0 or newer
+- Docker Engine with Compose
+- PostgreSQL 19 (provided by the local Compose file)
+
+## Run locally
+
+Start the disposable PostgreSQL database, install locked dependencies, and run the full suite:
 
 ```sh
 docker compose up -d --wait
-```
-
-Install dependencies and run type checks, pricing tests, and PostgreSQL integration tests:
-
-```sh
 npm ci
 npm run verify
 ```
 
-The local connection string defaults to `postgresql://billing:billing@127.0.0.1:55432/billing_test`. Override it with `DATABASE_URL` when needed.
+The default database URL is `postgresql://billing:billing@127.0.0.1:55432/billing_test`. Override it with `DATABASE_URL` if required.
 
-Stop and remove the local database:
+Stop and remove the disposable database:
 
 ```sh
 docker compose down -v
 ```
 
-## What is tested
+**Warning:** the integration harness drops and recreates its example billing tables. Never point it at a database containing application data.
 
-- Integer microcredit pricing, maximum pre-call reservations, and provider-cost arithmetic.
-- AI SDK input-cache token normalization and multi-step usage aggregation.
-- Twelve PostgreSQL scenarios using independent sessions, including concurrent reservations and settlements, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, refunds, and duplicate payment events.
+## Verification
 
-The integration harness drops and recreates its example billing tables. **Never point it at a database containing application data.** Use a disposable test database only.
+- Strict TypeScript type-check and build using the pinned TypeScript compiler.
+- JavaScript syntax check for the PostgreSQL integration harness.
+- 16 pricing and usage-normalization assertions.
+- 12 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, refunds, and duplicate payment events.
 
-## CI
+GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
 
-GitHub Actions runs the same verification against a PostgreSQL 19 service container on pushes to `main`, pull requests, and manual dispatches.
-
-The repo contains code and test infrastructure only. Article text, publication notes, and editorial assets are distributed separately.
+The repository contains code, SQL, tests, dependencies, local database configuration, and CI only. Article text, publication notes, and editorial assets are distributed separately.
