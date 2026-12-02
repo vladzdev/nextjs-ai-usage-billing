@@ -1,0 +1,59 @@
+name: PostgreSQL billing verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "verification/**"
+      - ".github/workflows/postgres-verification.yml"
+  pull_request:
+    paths:
+      - "verification/**"
+      - ".github/workflows/postgres-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: billing-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Pricing and PostgreSQL 19 integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: billing
+          POSTGRES_PASSWORD: billing
+          POSTGRES_DB: billing_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U billing -d billing_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: verification
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.14.0"
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run pricing and PostgreSQL integration suites
+        env:
+          DATABASE_URL: postgresql://billing:billing@127.0.0.1:5432/billing_test
+        run: npm run verify

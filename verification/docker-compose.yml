@@ -1,0 +1,20 @@
+# Disposable local verification database only. Do not use these credentials in production.
+services:
+  postgres:
+    image: postgres:19.0
+    environment:
+      POSTGRES_USER: billing
+      POSTGRES_PASSWORD: billing
+      POSTGRES_DB: billing_test
+      PGDATA: /var/lib/postgresql/19/docker
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U billing -d billing_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - billing_pgdata:/var/lib/postgresql
+volumes:
+  billing_pgdata:
