@@ -5,7 +5,7 @@ import {
   calculateProviderCostMicroUsd,
   formatCredits,
   normalizeAiSdkUsage,
-} from './pricing-helpers.js';
+} from '../src/index.js';
 
 function equal<T>(actual: T, expected: T, label: string): void {
   if (actual !== expected) {

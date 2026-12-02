@@ -17,7 +17,7 @@ async function resetSchema() {
     DROP TABLE IF EXISTS ai_credit_ledger, ai_usage_events,
       ai_generation_requests, ai_usage_periods, ai_billing_accounts CASCADE
   `);
-  const sql = await readFile(join(here, 'schema.sql'), 'utf8');
+  const sql = await readFile(join(here, '..', 'db', 'schema.sql'), 'utf8');
   await pool.query(sql);
 }
 

@@ -1,14 +1,26 @@
-name: PostgreSQL billing verification
+name: Billing tests
 
 on:
   push:
     branches: [main]
     paths:
-      - "verification/**"
+      - "src/**"
+      - "tests/**"
+      - "db/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "docker-compose.yml"
       - ".github/workflows/postgres-verification.yml"
   pull_request:
     paths:
-      - "verification/**"
+      - "src/**"
+      - "tests/**"
+      - "db/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "docker-compose.yml"
       - ".github/workflows/postgres-verification.yml"
   workflow_dispatch:
 
@@ -16,12 +28,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: billing-verification-${{ github.ref }}
+  group: billing-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: Pricing and PostgreSQL 19 integration tests
+    name: TypeScript, pricing, PostgreSQL 19
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -38,11 +50,8 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
-    defaults:
-      run:
-        working-directory: verification
     steps:
-      - name: Check out repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -53,7 +62,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Run pricing and PostgreSQL integration suites
+      - name: Run full verification
         env:
           DATABASE_URL: postgresql://billing:billing@127.0.0.1:5432/billing_test
         run: npm run verify

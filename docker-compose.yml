@@ -1,4 +1,4 @@
-# Disposable local verification database only. Do not use these credentials in production.
+# Disposable local test database. Do not use these credentials in production.
 services:
   postgres:
     image: postgres:19.0

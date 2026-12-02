@@ -1,0 +1,21 @@
+{
+  "name": "nextjs-ai-usage-billing-reference",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.14.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
+    "test:pricing": "npm run build && node .build/tests/pricing.smoke.js",
+    "test:postgres": "node tests/postgres.integration.mjs",
+    "test": "npm run typecheck && npm run test:pricing",
+    "verify": "npm run test && npm run test:postgres"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "typescript": "7.0.2"
+  }
+}
