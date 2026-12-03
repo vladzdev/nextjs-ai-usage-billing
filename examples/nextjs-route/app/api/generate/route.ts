@@ -78,7 +78,7 @@ export function createGeneratePOST(deps: GenerateRouteDependencies) {
       return Response.json({ error: "Provider outcome is being reconciled", requestId }, { status: 202 });
     }
     if (result.steps.length !== 1) {
-      await deps.store.markUsagePending(requestId, identity.organizationId, 1, result.steps, "unexpected_multi_step_result");
+      await deps.store.markUsagePending(requestId, identity.organizationId, 1, result.steps, "unexpected_multi_step_result", { text: result.text }, result.finishReason === "error" ? 502 : 200);
       return Response.json({ error: "Unexpected multi-step result requires reconciliation" }, { status: 202 });
     }
     const step = result.steps[0];
@@ -86,7 +86,7 @@ export function createGeneratePOST(deps: GenerateRouteDependencies) {
     try {
       usage = normalizeAiSdkUsage(step.usage, { requireInputBreakdown: pricing.requiresInputBreakdown });
     } catch {
-      await deps.store.markUsagePending(requestId, identity.organizationId, 1, step.usage, "provider_usage_missing_or_invalid");
+      await deps.store.markUsagePending(requestId, identity.organizationId, 1, step.usage, "provider_usage_missing_or_invalid", { text: result.text }, result.finishReason === "error" ? 502 : 200);
       return Response.json({ error: "Provider usage requires reconciliation" }, { status: 202 });
     }
     await deps.store.completeAttempt({
@@ -94,14 +94,19 @@ export function createGeneratePOST(deps: GenerateRouteDependencies) {
       customerChargeMicrocredits: calculateMicrocredits(usage, pricing.customerRates),
       providerCostMicroUsd: calculateProviderCostMicroUsd(usage, pricing.providerRates),
       sdkResponseId: step.response.id ?? null,
+      resultPayload: result.finishReason === "error" ? { error: "Generation failed", finishReason: result.finishReason } : { text: result.text },
+      resultHttpStatus: result.finishReason === "error" ? 502 : 200,
     });
     const failed = result.finishReason === "error";
-    const settlement = await deps.store.settleRequest({
-      requestId, organizationId: identity.organizationId,
-      requestStatus: failed ? "failed_billed" : "succeeded",
-      resultPayload: failed ? { error: "Generation failed", finishReason: result.finishReason } : { text: result.text },
-      httpStatus: failed ? 502 : 200,
-    });
-    return Response.json(settlement.result, { status: settlement.httpStatus ?? 200 });
+    try {
+      const settlement = await deps.store.settleRequest({
+        requestId, organizationId: identity.organizationId,
+        requestStatus: failed ? "failed_billed" : "succeeded",
+      });
+      return Response.json(settlement.result, { status: settlement.httpStatus ?? 200 });
+    } catch {
+      await deps.store.markSettlementPending(requestId, identity.organizationId);
+      return Response.json({ status: "settlement_pending", requestId }, { status: 202 });
+    }
   };
 }

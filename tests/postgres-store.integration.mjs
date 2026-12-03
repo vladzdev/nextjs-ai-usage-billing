@@ -36,8 +36,10 @@ try {
     requestId,organizationId:org,attemptNumber:1,
     usage:{uncachedInputTokens:100,cachedInputTokens:10,cacheWriteInputTokens:0,outputTokens:20,rawProviderUsage:{inputTokens:110,outputTokens:20}},
     customerChargeMicrocredits:35n,providerCostMicroUsd:8n,sdkResponseId:"sdk-resp",providerRequestId:"provider-req",
+    resultPayload:{text:"durable answer"},resultHttpStatus:200,
   });
-  const result = await store.settleRequest({requestId,organizationId:org,requestStatus:"succeeded",resultPayload:{text:"durable answer"},httpStatus:200});
+  await store.markSettlementPending(requestId,org);
+  const result = await store.settleRequest({requestId,organizationId:org,requestStatus:"succeeded"});
   assert.equal(result.kind,"settled");
   const replay = await store.settleRequest({requestId,organizationId:org,requestStatus:"succeeded",resultPayload:{text:"wrong"},httpStatus:200});
   assert.equal(replay.kind,"already_settled");
@@ -63,6 +65,10 @@ try {
   const candidates = await store.reconciliationCandidates(1);
   assert.ok(candidates.some((row)=>row.id===orphan.requestId&&row.status==="reserved"));
   assert.equal(await store.releaseRequest(orphan.requestId,org3,{classification:"not_dispatched",source:"pre_dispatch_adapter",reasonCode:"no_attempt_record"}),"released");
+  const releasedReplay = await store.reserveRequest({...base,organizationId:org3,idempotencyKey:"orphan",requestHash:"orphan",reservedMicrocredits:100n,reservedTokens:100n});
+  assert.equal(releasedReplay.kind,"replay");
+  assert.equal(releasedReplay.httpStatus,503);
+  assert.deepEqual(releasedReplay.result,{error:"Provider request was not dispatched"});
 
   const org4 = "00000000-0000-4000-8000-000000000954";
   await createOrg(org4,500n);

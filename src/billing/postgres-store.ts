@@ -207,9 +207,11 @@ export class PostgresBillingStore {
     requestId:string;organizationId:string;attemptNumber:number;usage:NormalizedUsage;
     customerChargeMicrocredits:bigint;providerCostMicroUsd:bigint|null;
     sdkResponseId?:string|null;providerRequestId?:string|null;
+    resultPayload?:unknown;resultHttpStatus?:number;
   }): Promise<void> {
     nonNegative(input.customerChargeMicrocredits,"customerChargeMicrocredits");
     if (input.providerCostMicroUsd !== null) nonNegative(input.providerCostMicroUsd,"providerCostMicroUsd");
+    if (input.resultHttpStatus !== undefined && (!Number.isInteger(input.resultHttpStatus) || input.resultHttpStatus < 100 || input.resultHttpStatus > 599)) throw new RangeError("Invalid result HTTP status");
     tokensOf(input.usage);
     await this.transaction(async (c) => {
       const updated = await c.query(sql(
@@ -223,6 +225,13 @@ export class PostgresBillingStore {
         input.sdkResponseId??null,input.providerRequestId??null
       ]);
       if (updated.rows.length !== 1) throw new Error("Attempt is missing or terminal");
+      if (input.resultPayload !== undefined) {
+        const saved = await c.query(
+          "UPDATE ai_generation_requests SET result_payload=$3::jsonb,result_http_status=$4,updated_at=now() WHERE id=$1 AND organization_id=$2 AND status NOT IN ('succeeded','failed','failed_billed') RETURNING id",
+          [input.requestId,input.organizationId,toJson(input.resultPayload),input.resultHttpStatus ?? 200]
+        );
+        if (saved.rows.length !== 1) throw new Error("Could not persist the completed provider result");
+      }
     });
   }
 
@@ -242,7 +251,7 @@ export class PostgresBillingStore {
     });
   }
 
-  async markUsagePending(requestId:string,organizationId:string,attemptNumber:number,rawUsage:unknown,reason:string):Promise<void> {
+  async markUsagePending(requestId:string,organizationId:string,attemptNumber:number,rawUsage:unknown,reason:string,resultPayload?:unknown,resultHttpStatus?:number):Promise<void> {
     await this.transaction(async (c) => {
       const req = await c.query(
         "SELECT id FROM ai_generation_requests WHERE id=$1 AND organization_id=$2 AND status NOT IN ('succeeded','failed','failed_billed') FOR UPDATE",
@@ -254,7 +263,10 @@ export class PostgresBillingStore {
         [requestId,organizationId,attemptNumber,toJson(rawUsage),reason]
       );
       if (!attempt.rows.length) throw new Error("Attempt cannot transition to usage_pending");
-      await c.query("UPDATE ai_generation_requests SET status='usage_pending',updated_at=now() WHERE id=$1",[requestId]);
+      await c.query(
+        "UPDATE ai_generation_requests SET status='usage_pending',result_payload=COALESCE($2::jsonb,result_payload),result_http_status=COALESCE($3,result_http_status),updated_at=now() WHERE id=$1",
+        [requestId,resultPayload === undefined ? null : toJson(resultPayload),resultHttpStatus ?? null]
+      );
     });
   }
 
@@ -316,7 +328,7 @@ export class PostgresBillingStore {
       );
       if(!period.rows.length) throw new Error("Period reservation projection is inconsistent");
       await c.query(
-        "UPDATE ai_generation_requests SET status='failed',provider_outcome_evidence=$2::jsonb,error_code='provider_not_dispatched',updated_at=now() WHERE id=$1",
+        "UPDATE ai_generation_requests SET status='failed',provider_outcome_evidence=$2::jsonb,error_code='provider_not_dispatched',result_payload='{\"error\":\"Provider request was not dispatched\"}'::jsonb,result_http_status=503,updated_at=now() WHERE id=$1",
         [requestId,toJson(evidence)]
       );
       return "released";
@@ -325,9 +337,9 @@ export class PostgresBillingStore {
 
   async settleRequest(input:{
     requestId:string;organizationId:string;requestStatus:"succeeded"|"failed_billed";
-    resultPayload:unknown;httpStatus:number;
+    resultPayload?:unknown;httpStatus?:number;
   }):Promise<{kind:"settled"|"already_settled";result:unknown;httpStatus:number|null}> {
-    if(!Number.isInteger(input.httpStatus)||input.httpStatus<100||input.httpStatus>599) throw new RangeError("Invalid HTTP status");
+    if(input.httpStatus !== undefined && (!Number.isInteger(input.httpStatus)||input.httpStatus<100||input.httpStatus>599)) throw new RangeError("Invalid HTTP status");
     return this.transaction(async (c) => {
       const selected=await c.query<RequestRow>(
         "SELECT id,status,reserved_microcredits,reserved_tokens,period_starts_at,request_hash,result_payload,result_http_status FROM ai_generation_requests WHERE id=$1 AND organization_id=$2 FOR UPDATE",
@@ -341,6 +353,9 @@ export class PostgresBillingStore {
       if(!["running","unknown","usage_pending","settlement_pending"].includes(request.status)) {
         throw new Error("Cannot settle request in state "+request.status);
       }
+      const resultPayload = input.resultPayload === undefined ? request.result_payload : input.resultPayload;
+      if (resultPayload === null || resultPayload === undefined) throw new Error("A durable result payload must be saved before settlement");
+      const httpStatus = input.httpStatus ?? request.result_http_status ?? 200;
       const rows=await c.query<AttemptRow>(
         "SELECT * FROM ai_generation_attempts WHERE request_id=$1 ORDER BY attempt_number FOR UPDATE",
         [input.requestId]
@@ -398,9 +413,9 @@ export class PostgresBillingStore {
       );
       await c.query(
         "UPDATE ai_generation_requests SET status=$2,charged_microcredits=$3,input_tokens=$4,output_tokens=$5,result_payload=$6::jsonb,result_http_status=$7,updated_at=now() WHERE id=$1",
-        [input.requestId,input.requestStatus,charge.toString(),inputTotal.toString(),outputTotal.toString(),toJson(input.resultPayload),input.httpStatus]
+        [input.requestId,input.requestStatus,charge.toString(),inputTotal.toString(),outputTotal.toString(),toJson(resultPayload),httpStatus]
       );
-      return {kind:"settled",result:input.resultPayload,httpStatus:input.httpStatus};
+      return {kind:"settled",result:resultPayload,httpStatus};
     });
   }
 
