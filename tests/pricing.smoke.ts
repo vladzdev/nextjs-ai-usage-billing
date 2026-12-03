@@ -118,6 +118,11 @@ equal(oneAttemptRoundedCharge, 1n, 'ceiling rounding for a small provider attemp
 equal(oneAttemptRoundedCharge + oneAttemptRoundedCharge, 2n, 'round each attempt before summing the logical request');
 
 throws(
+  () => aggregateAiSdkUsage([]),
+  'without at least one completed provider step',
+  'empty step aggregation',
+);
+throws(
   () => normalizeAiSdkUsage({ inputTokens: 150, outputTokens: 30 }, { requireInputBreakdown: true }),
   'input-token breakdown required',
   'missing cache breakdown',
@@ -140,7 +145,7 @@ throws(
 
 console.log(JSON.stringify({
   status: 'passed',
-  assertions: 21,
+  assertions: 22,
   scenarios: [
     'integer credit formatting',
     'customer token pricing',
@@ -149,6 +154,7 @@ console.log(JSON.stringify({
     'provider token normalization',
     'multi-step usage aggregation with category strictness',
     'per-step price snapshots and attempt-level ceiling rounding',
+    'empty provider usage rejected rather than settled as zero',
     'invalid token and price rejection',
   ],
 }, null, 2));
