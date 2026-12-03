@@ -17,6 +17,12 @@ db/
 tests/
   pricing.smoke.ts
   postgres.integration.mjs
+  postgres-store.integration.mjs
+examples/
+  nextjs-route/
+    app/api/generate/route.ts
+    package.json
+    tsconfig.json
 .github/
   workflows/
     postgres-verification.yml
@@ -57,8 +63,10 @@ docker compose down -v
 - Strict TypeScript type-check and build using the pinned TypeScript compiler.
 - JavaScript syntax check for the PostgreSQL integration harness.
 - 23 pricing and usage-normalization assertions.
-- A PostgreSQL store adapter for idempotent reservation, pre-dispatch attempts, usage persistence, settlement, release, and reconciliation.
-- 15 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
+- A PostgreSQL store adapter for idempotent reservation, durable pre-dispatch attempts, result persistence, settlement recovery, proven non-dispatch release, and reconciliation.
+- 14 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
+- A separate adapter-level PostgreSQL test covering request replay, per-attempt price snapshots, durable result recovery, stale-request discovery, and non-dispatch proof.
+- A compile-only Next.js 16.5.0 / Vercel AI SDK 7.0.187 Route Handler fixture checked against the real framework and SDK types.
 
 GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
 
