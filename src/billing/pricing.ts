@@ -214,6 +214,10 @@ export function aggregateAiSdkUsage(
   steps: AiSdkUsage[],
   options: { requireInputBreakdown?: boolean } = {},
 ): NormalizedUsage {
+  if (steps.length === 0) {
+    throw new Error("Cannot aggregate usage without at least one completed provider step");
+  }
+
   const normalized = steps.map((step) => normalizeAiSdkUsage(step, options));
 
   return {
