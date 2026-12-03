@@ -984,6 +984,11 @@ async function testUsageLedgerUniqueness() {
     { code: '55000' },
     'ledger history must not be deletable',
   );
+  await assert.rejects(
+    () => pool.query('TRUNCATE ai_credit_ledger'),
+    { code: '55000' },
+    'ledger history must not be truncated',
+  );
 
   await assert.rejects(
     () => pool.query(`
