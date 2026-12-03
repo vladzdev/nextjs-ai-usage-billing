@@ -984,6 +984,11 @@ async function testUsageLedgerUniqueness() {
     { code: '55000' },
     'ledger history must not be deletable',
   );
+  await assert.rejects(
+    () => pool.query('TRUNCATE ai_credit_ledger'),
+    { code: '55000' },
+    'ledger history must not be truncated',
+  );
 
   await assert.rejects(
     () => pool.query(`
@@ -1224,6 +1229,9 @@ async function testPeriodQuotaRollback() {
 try {
   const version = await assertPostgres19();
   await resetSchema();
+  // Triggers are removed with their tables, but their functions remain.
+  // A second initialization verifies the DDL is safe to apply again.
+  await resetSchema();
   await testConcurrentReservation();
   await testIdempotencyUnderConcurrency();
   await testPeriodQuotaRollback();
@@ -1252,6 +1260,7 @@ try {
       'credit and token reservation overruns settle actual usage and block new reservations',
       'composite foreign keys reject cross-tenant records and missing billing periods',
       'one aggregate usage debit per logical request is enforced by PostgreSQL',
+      'billing schema and trigger function can be recreated safely',
       'partial refunds cannot reverse more than the original debit',
       'duplicate payment webhook cannot grant credits twice',
     ],

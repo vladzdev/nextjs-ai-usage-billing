@@ -154,7 +154,7 @@ CREATE UNIQUE INDEX ai_credit_ledger_one_usage_debit_per_request_idx
 
 
 -- Corrections are compensating ledger events, never edits to historical entries.
-CREATE FUNCTION reject_ai_credit_ledger_mutation()
+CREATE OR REPLACE FUNCTION reject_ai_credit_ledger_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -167,6 +167,11 @@ $$;
 CREATE TRIGGER ai_credit_ledger_append_only
 BEFORE UPDATE OR DELETE ON ai_credit_ledger
 FOR EACH ROW
+EXECUTE FUNCTION reject_ai_credit_ledger_mutation();
+
+CREATE TRIGGER ai_credit_ledger_no_truncate
+BEFORE TRUNCATE ON ai_credit_ledger
+FOR EACH STATEMENT
 EXECUTE FUNCTION reject_ai_credit_ledger_mutation();
 
 CREATE INDEX ai_credit_ledger_org_created_idx
