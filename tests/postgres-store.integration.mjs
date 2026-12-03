@@ -59,6 +59,7 @@ try {
   const org3 = "00000000-0000-4000-8000-000000000953";
   await createOrg(org3,500n);
   const orphan = await store.reserveRequest({...base,organizationId:org3,idempotencyKey:"orphan",requestHash:"orphan",reservedMicrocredits:100n,reservedTokens:100n});
+  await pool.query("UPDATE ai_generation_requests SET updated_at = now() - interval '5 seconds' WHERE id = $1", [orphan.requestId]);
   const candidates = await store.reconciliationCandidates(1);
   assert.ok(candidates.some((row)=>row.id===orphan.requestId&&row.status==="reserved"));
   assert.equal(await store.releaseRequest(orphan.requestId,org3,{classification:"not_dispatched",source:"pre_dispatch_adapter",reasonCode:"no_attempt_record"}),"released");
