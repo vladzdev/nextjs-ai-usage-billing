@@ -335,6 +335,32 @@ export class PostgresBillingStore {
     });
   }
 
+  async markSettlementPending(
+    requestId:string,
+    organizationId:string,
+    resultPayload?:unknown,
+    httpStatus?:number
+  ):Promise<void> {
+    if (httpStatus !== undefined && (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599)) {
+      throw new RangeError("Invalid result HTTP status");
+    }
+    await this.transaction(async (c) => {
+      const updated = await c.query(sql(
+        "UPDATE ai_generation_requests SET status='settlement_pending',",
+        "result_payload=COALESCE($3::jsonb,result_payload),result_http_status=COALESCE($4,result_http_status),updated_at=now()",
+        "WHERE id=$1 AND organization_id=$2 AND status IN ('running','unknown','usage_pending','settlement_pending') RETURNING id"
+      ), [requestId,organizationId,resultPayload === undefined ? null : toJson(resultPayload),httpStatus ?? null]);
+      if (updated.rows.length === 0) {
+        const current = await c.query(
+          "SELECT status FROM ai_generation_requests WHERE id=$1 AND organization_id=$2",
+          [requestId,organizationId]
+        );
+        if (["succeeded","failed","failed_billed"].includes(String(current.rows[0]?.status))) return;
+        throw new Error("Request cannot transition to settlement_pending");
+      }
+    });
+  }
+
   async settleRequest(input:{
     requestId:string;organizationId:string;requestStatus:"succeeded"|"failed_billed";
     resultPayload?:unknown;httpStatus?:number;
