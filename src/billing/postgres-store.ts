@@ -406,7 +406,7 @@ export class PostgresBillingStore {
 
   async reconciliationCandidates(staleSeconds=60):Promise<Array<{id:string;status:string;updated_at:string;attempts:Array<{attempt_number:number;status:string}>}>> {
     if(!Number.isSafeInteger(staleSeconds)||staleSeconds<1) throw new RangeError("staleSeconds must be positive");
-    const result=await this.pool.query(sql(
+    const result=await this.pool.query<{ id:string; status:string; updated_at:string; attempts:Array<{attempt_number:number;status:string}> }>(sql(
       "SELECT r.id,r.status,r.updated_at,COALESCE(jsonb_agg(jsonb_build_object('attempt_number',a.attempt_number,'status',a.status)",
       "ORDER BY a.attempt_number) FILTER (WHERE a.attempt_number IS NOT NULL),'[]'::jsonb) AS attempts",
       "FROM ai_generation_requests r LEFT JOIN ai_generation_attempts a ON a.request_id=r.id AND a.organization_id=r.organization_id",
