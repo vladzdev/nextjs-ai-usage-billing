@@ -945,6 +945,23 @@ async function testTenantIsolationConstraints() {
 async function testUsageLedgerUniqueness() {
   const org = '00000000-0000-4000-8000-000000000919';
   await createOrganization(org, { balance: 500n });
+  const unprovenFailureId = await createRequest(
+    pool, org, 'unproven-failure', 0n, 0n, 'running');
+  await assert.rejects(
+    () => pool.query(`
+      UPDATE ai_generation_requests
+      SET status = 'failed',
+          provider_outcome_evidence = $2::jsonb
+      WHERE id = $1
+    `, [unprovenFailureId, JSON.stringify({
+      classification: 'not_dispatched',
+      source: 'provider_status_api',
+      reference: 'status-without-not-executed-proof',
+    })]),
+    { code: '23514' },
+    'failed requests must contain authoritative non-execution evidence',
+  );
+
   const requestId = await createRequest(pool, org, 'single-usage-debit', 0n, 0n, 'succeeded');
 
   await pool.query(`
