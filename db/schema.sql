@@ -143,8 +143,8 @@ CREATE TABLE ai_usage_events (
   raw_provider_usage jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (request_id, attempt_number),
-  FOREIGN KEY (request_id, organization_id)
-    REFERENCES ai_generation_requests(id, organization_id)
+  FOREIGN KEY (request_id, organization_id, attempt_number)
+    REFERENCES ai_generation_attempts(request_id, organization_id, attempt_number)
 );
 
 
