@@ -942,6 +942,62 @@ async function testTenantIsolationConstraints() {
   `, [owner, USER_ID]), { code: '23503' });
 }
 
+async function testUsageLedgerUniqueness() {
+  const org = '00000000-0000-4000-8000-000000000919';
+  await createOrganization(org, { balance: 500n });
+  const unprovenFailureId = await createRequest(
+    pool, org, 'unproven-failure', 0n, 0n, 'running');
+  await assert.rejects(
+    () => pool.query(`
+      UPDATE ai_generation_requests
+      SET status = 'failed',
+          provider_outcome_evidence = $2::jsonb
+      WHERE id = $1
+    `, [unprovenFailureId, JSON.stringify({
+      classification: 'not_dispatched',
+      source: 'provider_status_api',
+      reference: 'status-without-not-executed-proof',
+    })]),
+    { code: '23514' },
+    'failed requests must contain authoritative non-execution evidence',
+  );
+
+  const requestId = await createRequest(pool, org, 'single-usage-debit', 0n, 0n, 'succeeded');
+
+  await pool.query(`
+    INSERT INTO ai_credit_ledger (
+      organization_id, request_id, event_key, kind, amount_microcredits
+    ) VALUES ($1, $2, 'usage-debit:first', 'usage', -40)
+  `, [org, requestId]);
+
+  await assert.rejects(
+    () => pool.query(`
+      INSERT INTO ai_credit_ledger (
+        organization_id, request_id, event_key, kind, amount_microcredits
+      ) VALUES ($1, $2, 'usage-debit:second', 'usage', -40)
+    `, [org, requestId]),
+    { code: '23505' },
+    'a logical request must have at most one aggregate customer usage debit',
+  );
+
+  await assert.rejects(
+    () => pool.query(`
+      INSERT INTO ai_credit_ledger (
+        organization_id, event_key, kind, amount_microcredits
+      ) VALUES ($1, 'usage-debit:without-request', 'usage', -1)
+    `, [org]),
+    { code: '23514' },
+    'usage debits must reference their logical generation request',
+  );
+
+  const { rows } = await pool.query(`
+    SELECT count(*)::integer AS usage_entries
+    FROM ai_credit_ledger
+    WHERE organization_id = $1 AND request_id = $2 AND kind = 'usage'
+  `, [org, requestId]);
+  assert.equal(rows[0].usage_entries, 1);
+}
+
 async function grantCredits(orgId, eventId, amount) {
   const client = await pool.connect();
   try {
@@ -1163,6 +1219,7 @@ try {
   await testMultipleProviderAttempts();
   await testReservationOverrunSetsBillingHold();
   await testTenantIsolationConstraints();
+  await testUsageLedgerUniqueness();
   await testRefundCannotExceedOriginalDebit();
   await testDuplicatePaymentGrant();
   process.stdout.write(JSON.stringify({
@@ -1179,6 +1236,7 @@ try {
       'multiple provider attempts retain separate model pricing and usage rows',
       'credit and token reservation overruns settle actual usage and block new reservations',
       'composite foreign keys reject cross-tenant records and missing billing periods',
+      'one aggregate usage debit per logical request is enforced by PostgreSQL',
       'partial refunds cannot reverse more than the original debit',
       'duplicate payment webhook cannot grant credits twice',
     ],
