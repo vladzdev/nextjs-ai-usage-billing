@@ -964,11 +964,26 @@ async function testUsageLedgerUniqueness() {
 
   const requestId = await createRequest(pool, org, 'single-usage-debit', 0n, 0n, 'succeeded');
 
-  await pool.query(`
+  const immutableEntry = await pool.query(`
     INSERT INTO ai_credit_ledger (
       organization_id, request_id, event_key, kind, amount_microcredits
     ) VALUES ($1, $2, 'usage-debit:first', 'usage', -40)
+    RETURNING id
   `, [org, requestId]);
+
+  await assert.rejects(
+    () => pool.query(`
+      UPDATE ai_credit_ledger SET amount_microcredits = -1
+      WHERE id = $1
+    `, [immutableEntry.rows[0].id]),
+    { code: '55000' },
+    'ledger history must not be mutable',
+  );
+  await assert.rejects(
+    () => pool.query('DELETE FROM ai_credit_ledger WHERE id = $1', [immutableEntry.rows[0].id]),
+    { code: '55000' },
+    'ledger history must not be deletable',
+  );
 
   await assert.rejects(
     () => pool.query(`

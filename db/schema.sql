@@ -152,5 +152,22 @@ CREATE UNIQUE INDEX ai_credit_ledger_one_usage_debit_per_request_idx
   ON ai_credit_ledger (organization_id, request_id)
   WHERE kind = 'usage';
 
+
+-- Corrections are compensating ledger events, never edits to historical entries.
+CREATE FUNCTION reject_ai_credit_ledger_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'ai_credit_ledger is append-only; write a compensating event'
+    USING ERRCODE = '55000';
+END;
+$$;
+
+CREATE TRIGGER ai_credit_ledger_append_only
+BEFORE UPDATE OR DELETE ON ai_credit_ledger
+FOR EACH ROW
+EXECUTE FUNCTION reject_ai_credit_ledger_mutation();
+
 CREATE INDEX ai_credit_ledger_org_created_idx
   ON ai_credit_ledger (organization_id, created_at DESC);
