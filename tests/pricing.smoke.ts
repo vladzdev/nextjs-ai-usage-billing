@@ -110,7 +110,7 @@ const oneTokenUsage = {
 const subMicrocreditRates = {
   inputMicrocreditsPerMillion: 1n,
   cachedInputMicrocreditsPerMillion: 1n,
-  cacheWriteInputMicrocreditsPerMillion: 1n,
+  cacheWriteMicrocreditsPerMillion: 1n,
   outputMicrocreditsPerMillion: 1n,
 };
 const oneAttemptRoundedCharge = calculateMicrocredits(oneTokenUsage, subMicrocreditRates);
