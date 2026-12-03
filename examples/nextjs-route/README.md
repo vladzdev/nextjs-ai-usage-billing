@@ -1,0 +1,1 @@
+Compile fixture for Next.js 16.5.0 and Vercel AI SDK 7.0.187. No paid provider call is made. Authentication, model selection, token estimation, and period resolution are injected. The parent project implements and tests the PostgreSQL billing store.

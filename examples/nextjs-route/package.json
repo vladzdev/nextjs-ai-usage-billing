@@ -1,0 +1,7 @@
+{
+  "name": "nextjs-ai-usage-billing-route-typecheck",
+  "private": true,
+  "type": "module",
+  "dependencies": { "ai": "7.0.187", "next": "16.5.0", "react": "19.2.0" },
+  "devDependencies": { "@types/node": "26.0.0", "@types/react": "19.2.7", "typescript": "7.0.2" }
+}

@@ -10,6 +10,7 @@ This is **not** a complete Next.js application or hosted billing service. Authen
 src/
   billing/
     pricing.ts
+    postgres-store.ts
   index.ts
 db/
   schema.sql
@@ -56,7 +57,8 @@ docker compose down -v
 - Strict TypeScript type-check and build using the pinned TypeScript compiler.
 - JavaScript syntax check for the PostgreSQL integration harness.
 - 23 pricing and usage-normalization assertions.
-- 14 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
+- A PostgreSQL store adapter for idempotent reservation, pre-dispatch attempts, usage persistence, settlement, release, and reconciliation.
+- 15 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
 
 GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
 
