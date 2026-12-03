@@ -169,5 +169,10 @@ BEFORE UPDATE OR DELETE ON ai_credit_ledger
 FOR EACH ROW
 EXECUTE FUNCTION reject_ai_credit_ledger_mutation();
 
+CREATE TRIGGER ai_credit_ledger_no_truncate
+BEFORE TRUNCATE ON ai_credit_ledger
+FOR EACH STATEMENT
+EXECUTE FUNCTION reject_ai_credit_ledger_mutation();
+
 CREATE INDEX ai_credit_ledger_org_created_idx
   ON ai_credit_ledger (organization_id, created_at DESC);
