@@ -80,6 +80,43 @@ equal(aggregate.cachedInputTokens, 30, 'aggregate cached input');
 equal(aggregate.cacheWriteInputTokens, 20, 'aggregate cache-write input');
 equal(aggregate.outputTokens, 30, 'aggregate output');
 
+
+const attempt1Rates = { ...customerRates };
+const attempt2Rates = {
+  ...customerRates,
+  inputMicrocreditsPerMillion: 4_000_000n,
+  cachedInputMicrocreditsPerMillion: 1_000_000n,
+  cacheWriteMicrocreditsPerMillion: 6_000_000n,
+  outputMicrocreditsPerMillion: 10_000_000n,
+};
+const attempt1Charge = calculateMicrocredits(
+  normalizeAiSdkUsage(step1, { requireInputBreakdown: true }),
+  attempt1Rates,
+);
+const attempt2Charge = calculateMicrocredits(
+  normalizeAiSdkUsage(step2, { requireInputBreakdown: true }),
+  attempt2Rates,
+);
+equal(attempt1Charge, 360n, 'first step captured pricing snapshot');
+equal(attempt2Charge, 290n, 'second step captured pricing snapshot');
+equal(attempt1Charge + attempt2Charge, 650n, 'multi-step charge with different rate snapshots');
+
+const oneTokenUsage = {
+  uncachedInputTokens: 1,
+  cachedInputTokens: 0,
+  cacheWriteInputTokens: 0,
+  outputTokens: 0,
+};
+const subMicrocreditRates = {
+  inputMicrocreditsPerMillion: 1n,
+  cachedInputMicrocreditsPerMillion: 1n,
+  cacheWriteInputMicrocreditsPerMillion: 1n,
+  outputMicrocreditsPerMillion: 1n,
+};
+const oneAttemptRoundedCharge = calculateMicrocredits(oneTokenUsage, subMicrocreditRates);
+equal(oneAttemptRoundedCharge, 1n, 'ceiling rounding for a small provider attempt');
+equal(oneAttemptRoundedCharge + oneAttemptRoundedCharge, 2n, 'round each attempt before summing the logical request');
+
 throws(
   () => normalizeAiSdkUsage({ inputTokens: 150, outputTokens: 30 }, { requireInputBreakdown: true }),
   'input-token breakdown required',
@@ -103,7 +140,7 @@ throws(
 
 console.log(JSON.stringify({
   status: 'passed',
-  assertions: 16,
+  assertions: 21,
   scenarios: [
     'integer credit formatting',
     'customer token pricing',
@@ -111,6 +148,7 @@ console.log(JSON.stringify({
     'maximum pre-call reservation',
     'provider token normalization',
     'multi-step usage aggregation with category strictness',
+    'per-step price snapshots and attempt-level ceiling rounding',
     'invalid token and price rejection',
   ],
 }, null, 2));
