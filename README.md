@@ -55,7 +55,7 @@ docker compose down -v
 
 - Strict TypeScript type-check and build using the pinned TypeScript compiler.
 - JavaScript syntax check for the PostgreSQL integration harness.
-- 16 pricing and usage-normalization assertions.
+- 21 pricing and usage-normalization assertions.
 - 12 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, refunds, and duplicate payment events.
 
 GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
