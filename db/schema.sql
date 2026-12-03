@@ -71,7 +71,21 @@ CREATE TABLE ai_generation_requests (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (organization_id, user_id, idempotency_key),
   UNIQUE (id, organization_id),
-  CHECK (status <> 'failed' OR provider_outcome_evidence IS NOT NULL),
+  CHECK (
+    status <> 'failed' OR COALESCE(
+      provider_outcome_evidence->>'classification' = 'not_dispatched'
+      AND provider_outcome_evidence->>'source' IN ('pre_dispatch_adapter', 'provider_status_api')
+      AND (
+        provider_outcome_evidence->>'source' = 'pre_dispatch_adapter'
+        OR (
+          provider_outcome_evidence->>'source' = 'provider_status_api'
+          AND provider_outcome_evidence->>'providerStatus' = 'not_executed'
+          AND NULLIF(btrim(provider_outcome_evidence->>'reference'), '') IS NOT NULL
+        )
+      ),
+      false
+    )
+  ),
   FOREIGN KEY (organization_id, period_starts_at)
     REFERENCES ai_usage_periods(organization_id, period_starts_at)
 );
