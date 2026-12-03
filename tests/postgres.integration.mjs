@@ -14,7 +14,7 @@ const USER_ID = '00000000-0000-4000-8000-000000000001';
 
 async function resetSchema() {
   await pool.query(`
-    DROP TABLE IF EXISTS ai_credit_ledger, ai_usage_events,
+    DROP TABLE IF EXISTS ai_credit_ledger, ai_usage_events, ai_generation_attempts,
       ai_generation_requests, ai_usage_periods, ai_billing_accounts CASCADE
   `);
   const sql = await readFile(join(here, '..', 'db', 'schema.sql'), 'utf8');
