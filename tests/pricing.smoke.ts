@@ -110,7 +110,7 @@ const oneTokenUsage = {
 const subMicrocreditRates = {
   inputMicrocreditsPerMillion: 1n,
   cachedInputMicrocreditsPerMillion: 1n,
-  cacheWriteInputMicrocreditsPerMillion: 1n,
+  cacheWriteMicrocreditsPerMillion: 1n,
   outputMicrocreditsPerMillion: 1n,
 };
 const oneAttemptRoundedCharge = calculateMicrocredits(oneTokenUsage, subMicrocreditRates);
@@ -121,6 +121,30 @@ throws(
   () => aggregateAiSdkUsage([]),
   'without at least one completed provider step',
   'empty step aggregation',
+);
+throws(
+  () => aggregateAiSdkUsage([
+    {
+      inputTokens: Number.MAX_SAFE_INTEGER,
+      outputTokens: 0,
+      inputTokenDetails: {
+        noCacheTokens: Number.MAX_SAFE_INTEGER,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+    },
+    {
+      inputTokens: 1,
+      outputTokens: 0,
+      inputTokenDetails: {
+        noCacheTokens: 1,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+    },
+  ], { requireInputBreakdown: true }),
+  'exceeds the safe integer range',
+  'aggregate token overflow',
 );
 throws(
   () => normalizeAiSdkUsage({ inputTokens: 150, outputTokens: 30 }, { requireInputBreakdown: true }),
@@ -145,7 +169,7 @@ throws(
 
 console.log(JSON.stringify({
   status: 'passed',
-  assertions: 22,
+  assertions: 23,
   scenarios: [
     'integer credit formatting',
     'customer token pricing',
@@ -155,6 +179,7 @@ console.log(JSON.stringify({
     'multi-step usage aggregation with category strictness',
     'per-step price snapshots and attempt-level ceiling rounding',
     'empty provider usage rejected rather than settled as zero',
+    'aggregate token counter overflow rejected',
     'invalid token and price rejection',
   ],
 }, null, 2));
