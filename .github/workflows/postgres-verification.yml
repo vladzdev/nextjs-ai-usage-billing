@@ -11,6 +11,7 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "docker-compose.yml"
+      - "examples/nextjs-route/**"
       - ".github/workflows/postgres-verification.yml"
   pull_request:
     paths:
@@ -63,6 +64,17 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Type-check Next.js and AI SDK example
+        run: |
+          npm install --prefix examples/nextjs-route --ignore-scripts --no-audit --no-fund
+          examples/nextjs-route/node_modules/.bin/tsc --project examples/nextjs-route/tsconfig.json
+      - name: Upload resolved example lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextjs-route-package-lock
+          path: examples/nextjs-route/package-lock.json
+          if-no-files-found: ignore
       - name: Run full verification
         env:
           DATABASE_URL: postgresql://billing:billing@127.0.0.1:5432/billing_test

@@ -64,6 +64,8 @@ CREATE TABLE ai_generation_requests (
   provider_request_id text,
   provider_outcome_evidence jsonb,
   result_ref text,
+  result_payload jsonb,
+  result_http_status integer CHECK (result_http_status IS NULL OR result_http_status BETWEEN 100 AND 599),
   provider_usage_pending jsonb,
   error_code text,
 
@@ -96,8 +98,31 @@ CREATE INDEX ai_generation_requests_org_created_idx
 -- Supports the worker that reconciles abandoned or not-yet-settled requests.
 CREATE INDEX ai_generation_requests_reconcile_idx
   ON ai_generation_requests (updated_at)
-  WHERE status IN ('running', 'unknown', 'usage_pending', 'settlement_pending');
+  WHERE status IN ('reserved', 'running', 'unknown', 'usage_pending', 'settlement_pending');
 
+-- Durable provider attempts are committed before dispatch.
+CREATE TABLE ai_generation_attempts (
+  request_id uuid NOT NULL, organization_id uuid NOT NULL,
+  attempt_number integer NOT NULL CHECK (attempt_number >= 1),
+  provider_id text NOT NULL, model_id text NOT NULL, pricing_version text NOT NULL, pricing_snapshot jsonb NOT NULL,
+  reserved_microcredits bigint NOT NULL CHECK (reserved_microcredits >= 0),
+  reserved_tokens bigint NOT NULL CHECK (reserved_tokens >= 0),
+  status text NOT NULL CHECK (status IN ('dispatching','unknown','usage_pending','not_dispatched','completed')),
+  usage jsonb, customer_charge_microcredits bigint CHECK (customer_charge_microcredits IS NULL OR customer_charge_microcredits >= 0),
+  provider_cost_microusd bigint CHECK (provider_cost_microusd IS NULL OR provider_cost_microusd >= 0),
+  sdk_response_id text, provider_request_id text, provider_outcome_evidence jsonb, error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (request_id, attempt_number), UNIQUE (request_id, organization_id, attempt_number),
+  FOREIGN KEY (request_id, organization_id) REFERENCES ai_generation_requests(id, organization_id),
+  CHECK (status <> 'not_dispatched' OR COALESCE(
+    provider_outcome_evidence->>'classification'='not_dispatched' AND
+    provider_outcome_evidence->>'source' IN ('pre_dispatch_adapter','provider_status_api') AND
+    (provider_outcome_evidence->>'source'='pre_dispatch_adapter' OR
+      (provider_outcome_evidence->>'providerStatus'='not_executed' AND NULLIF(btrim(provider_outcome_evidence->>'reference'),'') IS NOT NULL)), false
+  )),
+  CHECK (status <> 'completed' OR (usage IS NOT NULL AND customer_charge_microcredits IS NOT NULL))
+);
+CREATE INDEX ai_generation_attempts_reconcile_idx ON ai_generation_attempts(updated_at) WHERE status IN ('dispatching','unknown','usage_pending');
 CREATE TABLE ai_usage_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   request_id uuid NOT NULL,
@@ -118,8 +143,8 @@ CREATE TABLE ai_usage_events (
   raw_provider_usage jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (request_id, attempt_number),
-  FOREIGN KEY (request_id, organization_id)
-    REFERENCES ai_generation_requests(id, organization_id)
+  FOREIGN KEY (request_id, organization_id, attempt_number)
+    REFERENCES ai_generation_attempts(request_id, organization_id, attempt_number)
 );
 
 

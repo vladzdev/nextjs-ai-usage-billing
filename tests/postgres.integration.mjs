@@ -14,7 +14,7 @@ const USER_ID = '00000000-0000-4000-8000-000000000001';
 
 async function resetSchema() {
   await pool.query(`
-    DROP TABLE IF EXISTS ai_credit_ledger, ai_usage_events,
+    DROP TABLE IF EXISTS ai_credit_ledger, ai_usage_events, ai_generation_attempts,
       ai_generation_requests, ai_usage_periods, ai_billing_accounts CASCADE
   `);
   const sql = await readFile(join(here, '..', 'db', 'schema.sql'), 'utf8');
@@ -340,6 +340,21 @@ async function settleOnClient(client, requestId, orgId, {
     assert.equal(period.rowCount, 1);
 
     await client.query(`
+      INSERT INTO ai_generation_attempts (
+        request_id, organization_id, attempt_number, provider_id, model_id, pricing_version,
+        pricing_snapshot, reserved_microcredits, reserved_tokens, status, usage,
+        customer_charge_microcredits, provider_cost_microusd
+      ) VALUES ($1, $2, 1, 'test-provider', 'test-model', 'test-price-v1', '{}'::jsonb,
+        $3, $4, 'completed', $5::jsonb, $6, 12)
+    `, [requestId, orgId, request.reserved_microcredits, request.reserved_tokens,
+      JSON.stringify({
+        uncachedInputTokens: Number(actualTokens),
+        cachedInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        outputTokens: 0,
+        rawProviderUsage: { test: true },
+      }), chargedMicrocredits.toString()]);
+    await client.query(`
       INSERT INTO ai_usage_events (
         request_id, organization_id, attempt_number, provider_id, model_id, pricing_version, pricing_snapshot,
         uncached_input_tokens, cached_input_tokens, cache_write_input_tokens,
@@ -599,6 +614,16 @@ async function testSettlementRace() {
       WHERE organization_id = $1 AND period_starts_at = $2
     `, [org, PERIOD_START]);
     await first.query(`
+      INSERT INTO ai_generation_attempts (
+        request_id, organization_id, attempt_number, provider_id, model_id, pricing_version,
+        pricing_snapshot, reserved_microcredits, reserved_tokens, status, usage,
+        customer_charge_microcredits, provider_cost_microusd
+      ) VALUES ($1, $2, 1, 'test-provider', 'test-model', 'test-price-v1', '{}'::jsonb,
+        80, 5_000, 'completed',
+        '{"uncachedInputTokens":1500,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":500,"rawProviderUsage":{"test":true}}'::jsonb,
+        45, 12)
+    `, [requestId, org]);
+    await first.query(`
       INSERT INTO ai_usage_events (
         request_id, organization_id, attempt_number, provider_id, model_id, pricing_version, pricing_snapshot,
         uncached_input_tokens, cached_input_tokens, cache_write_input_tokens,
@@ -726,6 +751,21 @@ async function testMultipleProviderAttempts() {
     await client.query(`UPDATE ai_generation_requests
       SET status = 'running' WHERE id = $1`, [requestId]);
 
+    await client.query(`
+      INSERT INTO ai_generation_attempts (
+        request_id, organization_id, attempt_number, provider_id, model_id, pricing_version,
+        pricing_snapshot, reserved_microcredits, reserved_tokens, status, usage,
+        customer_charge_microcredits, provider_cost_microusd
+      ) VALUES
+        ($1, $2, 1, 'provider-a', 'model-a', 'price-a', '{"inputRate":1}'::jsonb,
+          50, 2_500, 'completed',
+          '{"uncachedInputTokens":1000,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":100,"rawProviderUsage":{"attempt":1}}'::jsonb,
+          30, 12),
+        ($1, $2, 2, 'provider-b', 'model-b', 'price-b', '{"inputRate":2}'::jsonb,
+          50, 2_500, 'completed',
+          '{"uncachedInputTokens":1200,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":100,"rawProviderUsage":{"attempt":2}}'::jsonb,
+          40, 16)
+    `, [requestId, org]);
     await client.query(`
       INSERT INTO ai_usage_events (
         request_id, organization_id, attempt_number, provider_id, model_id, pricing_version, pricing_snapshot,
