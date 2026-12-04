@@ -16,6 +16,49 @@ async function createOrg(id, balance=2000n) {
 }
 const pricing = { version:"price-v1", customerRates:{input:"2",output:"8"}, providerRates:{input:"1",output:"2"} };
 try {
+  // A fake-client contract test protects the lock order: completion must lock
+  // the logical request before touching its provider-attempt row.
+  {
+    const statements = [];
+    const fakeClient = {
+      async query(statement) {
+        statements.push(statement);
+        if (statement.includes("SELECT id,status FROM ai_generation_requests")) {
+          return { rows: [{ id: "request-lock-order", status: "running" }], rowCount: 1 };
+        }
+        if (statement.includes("UPDATE ai_generation_attempts")) {
+          return { rows: [{ attempt_number: 1 }], rowCount: 1 };
+        }
+        if (statement.includes("UPDATE ai_generation_requests SET result_payload")) {
+          return { rows: [{ id: "request-lock-order" }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    const fakePool = {
+      async connect() { return fakeClient; },
+      async query(statement) { return fakeClient.query(statement); },
+    };
+    const lockOrderStore = new PostgresBillingStore(fakePool);
+    await lockOrderStore.completeAttempt({
+      requestId: "request-lock-order",
+      organizationId: "00000000-0000-4000-8000-000000000999",
+      attemptNumber: 1,
+      usage: {
+        uncachedInputTokens: 1, cachedInputTokens: 0,
+        cacheWriteInputTokens: 0, outputTokens: 1,
+        rawProviderUsage: { inputTokens: 1, outputTokens: 1 },
+      },
+      customerChargeMicrocredits: 1n,
+      providerCostMicroUsd: 1n,
+      resultPayload: { text: "lock-order-test" },
+    });
+    const dataStatements = statements.filter((statement) => !["BEGIN", "COMMIT"].includes(statement));
+    assert.match(dataStatements[0], /SELECT id,status FROM ai_generation_requests.*FOR UPDATE/s);
+    assert.match(dataStatements[1], /UPDATE ai_generation_attempts/);
+  }
+
   const version = await pool.query("SELECT current_setting('server_version_num')::integer AS n");
   assert.ok(version.rows[0].n >= 190000 && version.rows[0].n < 200000);
   await reset();
