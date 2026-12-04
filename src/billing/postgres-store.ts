@@ -214,6 +214,16 @@ export class PostgresBillingStore {
     if (input.resultHttpStatus !== undefined && (!Number.isInteger(input.resultHttpStatus) || input.resultHttpStatus < 100 || input.resultHttpStatus > 599)) throw new RangeError("Invalid result HTTP status");
     tokensOf(input.usage);
     await this.transaction(async (c) => {
+      // All lifecycle methods lock the logical request before an attempt.
+      // Keep this order consistent with settleRequest to avoid row-lock cycles.
+      const request = await c.query<{id:string;status:string}>(
+        "SELECT id,status FROM ai_generation_requests WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+        [input.requestId,input.organizationId]
+      );
+      if (!request.rows.length) throw new Error("Billing request not found");
+      if (["succeeded","failed","failed_billed"].includes(request.rows[0].status)) {
+        throw new Error("Cannot complete an attempt for a terminal request");
+      }
       const updated = await c.query(sql(
         "UPDATE ai_generation_attempts SET status='completed',usage=$4::jsonb,customer_charge_microcredits=$5,",
         "provider_cost_microusd=$6,sdk_response_id=$7,provider_request_id=$8,updated_at=now()",
