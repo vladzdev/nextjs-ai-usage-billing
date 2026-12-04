@@ -22,6 +22,7 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "docker-compose.yml"
+      - "examples/nextjs-route/**"
       - ".github/workflows/postgres-verification.yml"
   workflow_dispatch:
 
