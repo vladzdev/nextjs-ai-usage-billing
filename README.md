@@ -66,7 +66,7 @@ docker compose down -v
 - A PostgreSQL store adapter for idempotent reservation, durable pre-dispatch attempts, result persistence, settlement recovery, proven non-dispatch release, and reconciliation.
 - 14 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
 - A separate adapter-level PostgreSQL test covering request replay, per-attempt price snapshots, durable result recovery, stale-request discovery, and non-dispatch proof.
-- A compile-only Next.js 16.5.0 / Vercel AI SDK 7.0.187 Route Handler fixture checked against the real framework and SDK types.
+- A compile-only Next.js 16.5.0 / Vercel AI SDK 7.1.0 Route Handler fixture checked against the real framework and SDK types.
 
 GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
 
