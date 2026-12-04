@@ -74,11 +74,58 @@ try {
   await createOrg(org4,500n);
   const unknown = await store.reserveRequest({...base,organizationId:org4,idempotencyKey:"unknown",requestHash:"unknown",reservedMicrocredits:100n,reservedTokens:100n});
   await store.startAttempt({requestId:unknown.requestId,organizationId:org4,attemptNumber:1,providerId:"provider-a",modelId:"model-a",pricing});
+  await assert.rejects(
+    () => store.markSettlementPending(unknown.requestId,org4,{error:"not ready"},202),
+    /provider attempts are unresolved/,
+  );
   await store.markAttemptUnknown(unknown.requestId,org4,1,"socket-timeout");
+  await store.markAttemptUnknown(unknown.requestId,org4,1,"socket-timeout-rechecked");
   await assert.rejects(()=>store.releaseRequest(unknown.requestId,org4,{classification:"not_dispatched",source:"pre_dispatch_adapter"}),/Every provider attempt/);
   const proof={classification:"not_dispatched",source:"provider_status_api",providerStatus:"not_executed",reference:"provider-check-1"};
   await store.markAttemptNotDispatched(unknown.requestId,org4,1,proof);
   assert.equal(await store.releaseRequest(unknown.requestId,org4,proof),"released");
+  // One request overruns while another request still owns a reservation.
+  // New admissions stop, but the already-reserved request can still settle.
+  const org5 = "00000000-0000-4000-8000-000000000955";
+  await createOrg(org5,160n);
+  async function reserveAndComplete(key, charge) {
+    const held = await store.reserveRequest({
+      ...base,organizationId:org5,idempotencyKey:key,requestHash:key,
+      reservedMicrocredits:80n,reservedTokens:100n,
+    });
+    assert.equal(held.kind,"reserved");
+    await store.startAttempt({
+      requestId:held.requestId,organizationId:org5,attemptNumber:1,
+      providerId:"provider-a",modelId:"model-a",pricing,
+    });
+    await store.completeAttempt({
+      requestId:held.requestId,organizationId:org5,attemptNumber:1,
+      usage:{uncachedInputTokens:1,cachedInputTokens:0,cacheWriteInputTokens:0,outputTokens:1,rawProviderUsage:{inputTokens:1,outputTokens:1}},
+      customerChargeMicrocredits:charge,providerCostMicroUsd:1n,
+      resultPayload:{text:key},resultHttpStatus:200,
+    });
+    return held.requestId;
+  }
+  const firstOverrun = await reserveAndComplete("first-overrun",110n);
+  const secondAlreadyReserved = await reserveAndComplete("already-reserved",80n);
+  assert.equal((await store.settleRequest({requestId:firstOverrun,organizationId:org5,requestStatus:"succeeded"})).kind,"settled");
+  rows = await pool.query("SELECT balance_microcredits,reserved_microcredits,billing_hold,billing_hold_reason FROM ai_billing_accounts WHERE organization_id=$1",[org5]);
+  assert.deepEqual(rows.rows[0],{
+    balance_microcredits:"50",reserved_microcredits:"80",
+    billing_hold:true,billing_hold_reason:"credit_reservation_overrun",
+  });
+  const deniedAfterOverrun = await store.reserveRequest({
+    ...base,organizationId:org5,idempotencyKey:"blocked-after-overrun",requestHash:"blocked-after-overrun",
+    reservedMicrocredits:1n,reservedTokens:1n,
+  });
+  assert.equal(deniedAfterOverrun.kind,"denied");
+  assert.equal((await store.settleRequest({requestId:secondAlreadyReserved,organizationId:org5,requestStatus:"succeeded"})).kind,"settled");
+  rows = await pool.query("SELECT balance_microcredits,reserved_microcredits,billing_hold,billing_hold_reason FROM ai_billing_accounts WHERE organization_id=$1",[org5]);
+  assert.deepEqual(rows.rows[0],{
+    balance_microcredits:"-30",reserved_microcredits:"0",
+    billing_hold:true,billing_hold_reason:"credit_reservation_overrun",
+  });
+
   process.stdout.write("PostgresBillingStore integration passed.\n");
 } finally {
   await pool.end();

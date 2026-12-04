@@ -243,7 +243,7 @@ export class PostgresBillingStore {
       );
       if (!req.rows.length) throw new Error("Non-terminal request not found");
       const attempt = await c.query(
-        "UPDATE ai_generation_attempts SET status='unknown',error_code=$4,updated_at=now() WHERE request_id=$1 AND organization_id=$2 AND attempt_number=$3 AND status IN ('dispatching','usage_pending') RETURNING attempt_number",
+        "UPDATE ai_generation_attempts SET status='unknown',error_code=$4,updated_at=now() WHERE request_id=$1 AND organization_id=$2 AND attempt_number=$3 AND status IN ('dispatching','unknown','usage_pending') RETURNING attempt_number",
         [requestId,organizationId,attemptNumber,reason]
       );
       if (!attempt.rows.length) throw new Error("Attempt cannot transition to unknown");
@@ -345,19 +345,28 @@ export class PostgresBillingStore {
       throw new RangeError("Invalid result HTTP status");
     }
     await this.transaction(async (c) => {
-      const updated = await c.query(sql(
-        "UPDATE ai_generation_requests SET status='settlement_pending',",
-        "result_payload=COALESCE($3::jsonb,result_payload),result_http_status=COALESCE($4,result_http_status),updated_at=now()",
-        "WHERE id=$1 AND organization_id=$2 AND status IN ('running','unknown','usage_pending','settlement_pending') RETURNING id"
-      ), [requestId,organizationId,resultPayload === undefined ? null : toJson(resultPayload),httpStatus ?? null]);
-      if (updated.rows.length === 0) {
-        const current = await c.query(
-          "SELECT status FROM ai_generation_requests WHERE id=$1 AND organization_id=$2",
-          [requestId,organizationId]
-        );
-        if (["succeeded","failed","failed_billed"].includes(String(current.rows[0]?.status))) return;
+      const selected = await c.query<{status:string}>(
+        "SELECT status FROM ai_generation_requests WHERE id=$1 AND organization_id=$2 FOR UPDATE",
+        [requestId,organizationId]
+      );
+      const status = selected.rows[0]?.status;
+      if (status === undefined) throw new Error("Billing request not found");
+      if (["succeeded","failed","failed_billed"].includes(status)) return;
+      if (!["running","unknown","usage_pending","settlement_pending"].includes(status)) {
         throw new Error("Request cannot transition to settlement_pending");
       }
+      const unresolved = await c.query<{attempt_number:number;status:string}>(
+        "SELECT attempt_number,status FROM ai_generation_attempts WHERE request_id=$1 AND organization_id=$2 AND status NOT IN ('completed','not_dispatched') FOR UPDATE",
+        [requestId,organizationId]
+      );
+      if (unresolved.rows.length > 0) {
+        throw new Error("Cannot mark settlement_pending while provider attempts are unresolved");
+      }
+      await c.query(sql(
+        "UPDATE ai_generation_requests SET status='settlement_pending',",
+        "result_payload=COALESCE($3::jsonb,result_payload),result_http_status=COALESCE($4,result_http_status),updated_at=now()",
+        "WHERE id=$1 AND organization_id=$2"
+      ), [requestId,organizationId,resultPayload === undefined ? null : toJson(resultPayload),httpStatus ?? null]);
     });
   }
 
@@ -399,14 +408,15 @@ export class PostgresBillingStore {
         charge+=BigInt(attempt.customer_charge_microcredits??"0");
         providerCost+=BigInt(attempt.provider_cost_microusd??"0");
         tokenTotal+=tokensOf(attempt.usage);
-        inputTotal+=BigInt(attempt.usage.uncachedInputTokens+attempt.usage.cachedInputTokens+attempt.usage.cacheWriteInputTokens);
+        inputTotal+=BigInt(attempt.usage.uncachedInputTokens)+BigInt(attempt.usage.cachedInputTokens)+BigInt(attempt.usage.cacheWriteInputTokens);
         outputTotal+=BigInt(attempt.usage.outputTokens);
       }
       const wallet=await c.query(sql(
         "UPDATE ai_billing_accounts SET balance_microcredits=balance_microcredits-$2,reserved_microcredits=reserved_microcredits-$3,",
-        "billing_hold=billing_hold OR ($2::bigint>$3::bigint OR $4::bigint>$5::bigint),",
+        "billing_hold=billing_hold OR ($2::bigint>$3::bigint OR $4::bigint>$5::bigint OR balance_microcredits-$2::bigint < reserved_microcredits-$3::bigint),",
         "billing_hold_reason=CASE WHEN billing_hold THEN billing_hold_reason WHEN $2::bigint>$3::bigint THEN 'credit_reservation_overrun'",
-        "WHEN $4::bigint>$5::bigint THEN 'token_reservation_overrun' ELSE NULL END,updated_at=now()",
+        "WHEN $4::bigint>$5::bigint THEN 'token_reservation_overrun'",
+        "WHEN balance_microcredits-$2::bigint < reserved_microcredits-$3::bigint THEN 'outstanding_reservations_underfunded' ELSE NULL END,updated_at=now()",
         "WHERE organization_id=$1 AND reserved_microcredits >= $3 RETURNING organization_id"
       ),[input.organizationId,charge.toString(),request.reserved_microcredits,tokenTotal.toString(),request.reserved_tokens]);
       if(!wallet.rows.length) throw new Error("Wallet reservation projection is inconsistent");

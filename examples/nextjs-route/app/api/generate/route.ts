@@ -21,17 +21,26 @@ export function createGeneratePOST(deps: GenerateRouteDependencies) {
   return async function POST(request: NextRequest): Promise<Response> {
     const identity = await deps.authenticate(request);
     if (!identity) return Response.json({ error: "Unauthenticated" }, { status: 401 });
-    const body: unknown = await request.json();
-    if (!body || typeof body !== "object") return Response.json({ error: "Invalid request" }, { status: 400 });
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return Response.json({ error: "Invalid request" }, { status: 400 });
+    }
     const data = body as Record<string, unknown>;
     if (typeof data.prompt !== "string" || !data.prompt.length || data.prompt.length > 50000 ||
-        typeof data.model !== "string" || !Number.isSafeInteger(data.maxOutputTokens) ||
+        typeof data.model !== "string" || !data.model.trim() || !Number.isSafeInteger(data.maxOutputTokens) ||
         Number(data.maxOutputTokens) < 1 || Number(data.maxOutputTokens) > 16384) {
       return Response.json({ error: "Invalid request" }, { status: 400 });
     }
     const input = { prompt: data.prompt, model: data.model, maxOutputTokens: Number(data.maxOutputTokens) };
     const idempotencyKey = request.headers.get("Idempotency-Key");
-    if (!idempotencyKey || idempotencyKey.length > 255) return Response.json({ error: "A valid Idempotency-Key is required" }, { status: 400 });
+    if (!idempotencyKey || !idempotencyKey.trim() || idempotencyKey.length > 255) {
+      return Response.json({ error: "A valid Idempotency-Key is required" }, { status: 400 });
+    }
 
     const model = await deps.resolveModel(identity, input.model);
     const pricing = model.pricing;
@@ -55,7 +64,8 @@ export function createGeneratePOST(deps: GenerateRouteDependencies) {
       organizationId: identity.organizationId, userId: identity.userId, idempotencyKey,
       requestHash: deps.hashValidatedOperation(input), providerId: model.providerId, modelId: model.modelId,
       pricing: snapshot, periodStartsAt: await deps.periodStartsAt(identity),
-      reservedMicrocredits: reserve, reservedTokens: BigInt(estimatedInput + input.maxOutputTokens),
+      reservedMicrocredits: reserve,
+      reservedTokens: BigInt(estimatedInput) + BigInt(input.maxOutputTokens),
     });
     if (admission.kind === "denied") return Response.json({ error: "Usage limit reached" }, { status: 429 });
     if (admission.kind === "conflict") return Response.json({ error: "Idempotency conflict" }, { status: 409 });
