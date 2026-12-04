@@ -22,7 +22,9 @@ examples/
   nextjs-route/
     app/api/generate/route.ts
     package.json
+    package-lock.json (generated in CI and uploaded as an artifact)
     tsconfig.json
+    streaming-callback-typecheck.ts
 .github/
   workflows/
     postgres-verification.yml
@@ -46,6 +48,8 @@ Start the disposable PostgreSQL database, install locked dependencies, and run t
 docker compose up -d --wait
 npm ci
 npm run verify
+npm install --prefix examples/nextjs-route --no-audit --no-fund
+examples/nextjs-route/node_modules/.bin/tsc --project examples/nextjs-route/tsconfig.json
 ```
 
 The default database URL is `postgresql://billing:billing@127.0.0.1:55432/billing_test`. Override it with `DATABASE_URL` if required.
@@ -65,8 +69,9 @@ docker compose down -v
 - 23 pricing and usage-normalization assertions.
 - A PostgreSQL store adapter for idempotent reservation, durable pre-dispatch attempts, result persistence, settlement recovery, proven non-dispatch release, and reconciliation.
 - 14 PostgreSQL 19 integration scenarios using independent sessions, including reservation and settlement races, idempotency, period quotas, provider-outcome reconciliation, usage overruns, tenant constraints, repeatable schema setup, append-only ledger (including TRUNCATE), unique customer usage debits, refunds, and duplicate payment events.
-- A separate adapter-level PostgreSQL test covering request replay, per-attempt price snapshots, durable result recovery, stale-request discovery, and non-dispatch proof.
+- A separate adapter-level PostgreSQL test covering request replay, per-attempt price snapshots, durable result recovery, stale-request discovery, non-dispatch proof, request-first lock ordering, and underfunded outstanding reservations.
 - A compile-only Next.js 16.5.0 / Vercel AI SDK 7.1.0 Route Handler fixture checked against the real framework and SDK types.
+- A second compile-only fixture for AI SDK 7.1 streaming callbacks: `prepareStep`, `onStepEnd`, `onStepError`, `onAbort`, `onEnd`, and `streamRetries`.
 
 GitHub Actions runs the same checks on pushes to `main`, pull requests, and manual dispatches.
 
