@@ -309,11 +309,12 @@ async function settleOnClient(client, requestId, orgId, {
       UPDATE ai_billing_accounts
       SET balance_microcredits = balance_microcredits - $2,
           reserved_microcredits = reserved_microcredits - $3,
-          billing_hold = billing_hold OR ($2::bigint > $3::bigint OR $4::bigint > $5::bigint),
+          billing_hold = billing_hold OR ($2::bigint > $3::bigint OR $4::bigint > $5::bigint OR balance_microcredits - $2::bigint < reserved_microcredits - $3::bigint),
           billing_hold_reason = CASE
             WHEN billing_hold THEN billing_hold_reason
             WHEN $2::bigint > $3::bigint THEN 'credit_reservation_overrun'
             WHEN $4::bigint > $5::bigint THEN 'token_reservation_overrun'
+            WHEN balance_microcredits - $2::bigint < reserved_microcredits - $3::bigint THEN 'outstanding_reservations_underfunded'
             ELSE NULL
           END,
           updated_at = now()
